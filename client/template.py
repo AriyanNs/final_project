@@ -6,15 +6,17 @@ from PyQt6.QtCore import QSize, Qt
 import shutil
 import os
 import random
+import socket
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 
 class MainWindow(QMainWindow):
-    def __init__(self):
+    def __init__(self , username):
         super().__init__()
-        self.setWindowTitle("Chat App")
+        self.setWindowTitle("Messenger")
         self.setGeometry(100, 100, 800, 600)
+        self.username = username
 
         self.all_contacts = ["Alice", "Bob", "Charlie"]
         self.messaged_contacts = []
@@ -245,22 +247,40 @@ class MainWindow(QMainWindow):
         message = self.message_input.text().strip()
         if not message or not self.current_contact:
             return
-        if self.current_contact not in self.messages:
-            self.messages[self.current_contact] = []
-        self.messages[self.current_contact].append(
-            {"sender": "user", "text": message})
+        while True:
+            client_sock = socket.socket(socket.AF_INET , socket.SOCK_STREAM)
+            client_sock.connect(("localhost" , 1234))
+            client_sock.send({
+                "action" : "MESSAGE_REQUEST",
+                "sender" : self.username,
+                "receiver" : self.current_contact,
+                "message" : message
+            }.encode("utf-8"))
+            break        
+        
         self.update_chat_display()
-        self.message_input.clear()
-        if random.random() < 0.5:
-            self.messages[self.current_contact].append({
-                "sender": "other",
-                "text": f"Reply from {self.current_contact}"
-            })
-            self.update_chat_display()
         if self.current_contact not in self.messaged_contacts:
             self.messaged_contacts.append(self.current_contact)
             self.update_recent_chats()
 
+
+        # if self.current_contact not in self.messages:
+        #     self.messages[self.current_contact] = []
+        # self.messages[self.current_contact].append(
+        #     {"sender": "user", "text": message})
+        # self.update_chat_display()
+        # self.message_input.clear()
+        # if random.random() < 0.5:
+        #     self.messages[self.current_contact].append({
+        #         "sender": "other",
+        #         "text": f"Reply from {self.current_contact}"
+        #     })
+        #     self.update_chat_display()
+        # if self.current_contact not in self.messaged_contacts:
+        #     self.messaged_contacts.append(self.current_contact)
+        #     self.update_recent_chats()
+
+############################
     def add_new_contact(self):
         new_contact = f"Contact_{len(self.all_contacts) + 1}"
         self.all_contacts.append(new_contact)
