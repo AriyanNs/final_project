@@ -210,15 +210,15 @@ class SettingsDialog(QDialog):
 
 
 class MainWindow(QMainWindow):
-    def __init__(self):
+    def __init__(self , username):
         super().__init__()
         self.setWindowTitle("Chat App")
         self.setGeometry(100, 100, 800, 600)
 
-        self.username = "user123"
+        self.username = username
         self.bio = "No bio yet"
 
-        self.all_contacts = ["Alice", "Bob", "Charlie"]
+        self.all_contacts = []
         self.messaged_contacts = []
         self.messages = {}
         self.current_contact = None

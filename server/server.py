@@ -11,96 +11,105 @@ port = 1234
 
 class ChatServer(threading.Thread):
     def __init__(self, conn: socket.socket, addr):
-        super().__init__(daemon=True)
+        super().__init__()
         self.conn = conn
         self.addr = addr
         self.username = None
+        self.reader = conn.makefile('r' , encoding='utf-8')
+        self.writer = conn.makefile('w' , encoding='utf-8')
+        self.running = True 
+        self.thread = None
         self.db = DatabaseManager()
-        self.running = True
-        
-        # ایجاد فایل‌های خواندن/نوشتن با بافرینگ خطی
-        self.reader = conn.makefile('rb')  # حالت باینری برای پیکل
-        self.writer = conn.makefile('wb')  # حالت باینری برای پیکل
     
+
     def run(self):
         try:
-            while self.running:
-                try:
-                    # دریافت داده با پیکل
-                    data = pickle.load(self.reader)
-                    self.handle_request(data)
-                except (EOFError, ConnectionResetError):
-                    break
-                except Exception as e:
-                    print(f"Error handling client {self.addr}: {e}")
-                    break
-        finally:
-            self.cleanup()
+            with handlers_lock:
+                client_handlers.append(self)
 
+            while self.running :
+                line = self.reader.readline()
+                if not line :
+                    break
+                print(f"received :{line}")
+                try:
+                    self.handle_request(line)
+                except Exception as e :
+                    print(f"handling error : {e}")
+        except Exception as e :
+            print(f"error : {e}")
+
+    #sending responses for clients
     def send_data(self, data):
         try:
-            pickle.dump(data, self.writer)
-            self.writer.flush()  # اطمینان از ارسال فوری داده
+            self.writer.write(data + "\n")
+            self.writer.flush()  
         except Exception as e:
             print(f"Send error: {e}")
             self.running = False
 
+    #managing requests which clients send
     def handle_request(self, request):
-        action = request.get('action')
-        
-        if action == "MESSAGE":
-            self.handle_message(request)
-        elif action == "SIGNIN":
-            self.handle_signin(request.get('username'), request.get('password'))
-        elif action == "SIGNUP":
-            self.handle_signup(
-                request.get('username'),
-                request.get('password'),
-                request.get('bio')
-            )
-        elif action == "HISTORY":
-            self.handle_history(request)
+
+
+        # if action == "MESSAGE":
+        #      self.handle_message(request)
+        if request.startswith("SIGNIN"):
+            self.handle_signin(request)
+        if request.startswith("SIGNUP"):
+            self.handle_signup(request)
+        # elif action == "HISTORY":
+        #     self.handle_history(request)
+
 
     def handle_message(self, request):
         try:
             if not self.validate_user(request['sender']):
                 return
                 
-            # ذخیره پیام در دیتابیس
+
             self.db.add_message_to_db(
-                request['sender'],
-                request['receiver'],
-                request['message']
+                # request['sender'],
+                # request['receiver'],
+                # request['message']
             )
             
-            # ارسال پیام به دریافت کننده
+
             self.broadcast(request)
         except Exception as e:
             print(f"Message handling error: {e}")
 
-    def handle_signin(self, username, password):
+    def handle_signin(self, request):
         try:
+            parts = request.split("|")#parsing requet for database
+            username , password = parts[1] , parts[2]
+        
             if self.db.verify_user(username, password):
                 self.username = username
                 with handlers_lock:
                     client_handlers.append(self)
-                self.send_data({"status": "success"})
+                self.send_data("success".strip())
             else:
-                self.send_data({"status": "fail", "reason": "Invalid credentials"})
+                self.send_data("error|Username Exists !")
         except Exception as e:
             print(f"Signin error: {e}")
-            self.send_data({"status": "error", "reason": str(e)})
+            self.send_data(f"error|{e}")
 
-    def handle_signup(self, username, password, bio):
-        try:
+    def handle_signup(self,request):
+        try:            
+            parts = request.split("|")
+            username , password , bio = parts[1] , parts[2] , parts[3]
             
-            if self.db.add_user(username, password, bio , None):
-                self.send_data({"status": "success"})
+            if self.db.add_user(username, password , bio , None):
+                self.send_data("success")
+                with handlers_lock:
+                    client_handlers.append(self)
             else :
-                self.send_data({"status": "fail", "reason": "Username exists"})
+                self.send_data("error|username_exists")
+
         except Exception as e:
             print(f"Signup error: {e}")
-            self.send_data({"status": "error", "reason": str(e)})
+            self.send_data(f"error|{e}")
 
     def handle_history(self, request):
         try:
@@ -123,6 +132,7 @@ class ChatServer(threading.Thread):
     def validate_user(self, username):
         return username == self.username
 
+    #close connection for sign out
     def cleanup(self):
         self.running = False
         try:
@@ -141,7 +151,6 @@ class ChatServer(threading.Thread):
 
 def server_connect():
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as server:
-        server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         try:
             server.bind((host, port))
             server.listen()

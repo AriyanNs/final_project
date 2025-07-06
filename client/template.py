@@ -2,13 +2,36 @@ import sys
 from PyQt6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
                              QListWidget, QPushButton, QMessageBox, QFileDialog, QLabel, QListWidgetItem, QLineEdit)
 from PyQt6.QtGui import QIcon, QColor
-from PyQt6.QtCore import QSize, Qt
+from PyQt6.QtCore import QSize, Qt , pyqtSignal , QThread
 import shutil
 import os
 import random
 import socket
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+
+class ReceiverThread(QThread):
+    message_received = pyqtSignal(str)
+
+    def __init__(self, sock):
+        super().__init__()
+        self.sock = sock
+        self.running = True
+
+    def run(self):
+        while self.running:
+            try:
+                msg = self.sock.recv(1024).decode('utf-8')
+                if msg:
+                    self.message_received.emit(msg.strip())
+                else:
+                    break
+            except:
+                break
+
+    def stop(self):
+        self.running = False
+        self.quit()
 
 
 class MainWindow(QMainWindow):
@@ -18,7 +41,7 @@ class MainWindow(QMainWindow):
         self.setGeometry(100, 100, 800, 600)
         self.username = username
 
-        self.all_contacts = ["Alice", "Bob", "Charlie"]
+        self.all_contacts = []
         self.messaged_contacts = []
         self.messages = {}
         self.current_contact = None

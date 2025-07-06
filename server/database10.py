@@ -1,8 +1,8 @@
 import sqlite3
-import bcrypt
 
 class DatabaseManager:
     def __init__(self) :
+        #we have 2 databases for saving detailes
         with sqlite3.connect("users.db") as conn :
             conn.execute("""
             CREATE TABLE IF NOT EXISTS users (
@@ -19,17 +19,27 @@ class DatabaseManager:
             conn2.execute("""
             CREATE TABLE IF NOT EXISTS messages (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
-                sender TEXT UNIQUE NOT NULL,
-                receiver TEXT UNIQUE NOT NULL,
+                sender TEXT NOT NULL,
+                receiver TEXT NOT NULL,
                 message TEXT NOT NULL
             );
             """)
             conn2.commit()
     
-    def add_user(self , username , password , bio , profile_image = None):
-        conn = sqlite3.connect("users.db")
-        if self.verify_user(username , password) :
+    #check for existance of username 
+    def user_exists(self, username):
+        with sqlite3.connect("users.db") as conn:
+            cursor = conn.cursor()
+            cursor.execute("SELECT 1 FROM users WHERE username = ?", (username,))
+            if cursor.fetchone() :
+                return True
+        return False
+    
+
+    def add_user(self , username , password , bio , profile_image= None):
+        if self.user_exists(username):
             return False
+        
         with sqlite3.connect("users.db") as conn :
             conn.execute("INSERT INTO users (username , password , bio , profile_image) VALUES (? , ? , ? , ?)",
                     (username , password , bio , profile_image)
@@ -38,19 +48,20 @@ class DatabaseManager:
             return True
         return False
     
-
-    def verify_user(self , username , password):
+    #this function is for sign in check 
+    def verify_user(self ,username , password):
+        print(username , password)
         with sqlite3.connect("users.db") as conn :
             cursor = conn.cursor()
             cursor.execute(
                 "SELECT password FROM users WHERE username = ?",
                 (username,)
             )
-        result = cursor.fetchone()
+            result = cursor.fetchone()
 
-        if result :
-            if password == result :
-                return True 
+        if result:
+            if result[0].strip() == password.strip() :
+                return True
         return False
     
     def add_message_to_db(self , sender , receiver , message):
@@ -79,11 +90,7 @@ class DatabaseManager:
                 all_messages = []
                 for sender , message in x:
                     all_messages.append(f"{sender}: {message}")
-                    
-                # Sort messages by timestamp if you have a timestamp column
-                # Or keep them in the order they were retrieved
-                
-                # Join all messages with newlines
+
                 history = "\n".join(all_messages)
                 
                 return history                
